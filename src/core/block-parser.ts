@@ -16,6 +16,7 @@ import type {
   FooterContainerNode,
   DetailsNode,
   WarpDefinitionNode,
+  SlideNode,
   LinkDef,
   Document,
   ParseContext,
@@ -261,6 +262,7 @@ interface ExtractedCustomBlocks {
   warpDefs: Record<string, WarpDefinitionNode>;
   remainingLines: string[];
   detailsBlocks: { startIdx: number; node: DetailsNode }[];
+  slideBlocks: { startIdx: number; node: SlideNode }[];
 }
 
 function extractCustomBlocks(
@@ -272,6 +274,7 @@ function extractCustomBlocks(
   const warpDefs: Record<string, WarpDefinitionNode> = {};
   const remainingLines: string[] = [];
   const detailsBlocks: { startIdx: number; node: DetailsNode }[] = [];
+  const slideBlocks: { startIdx: number; node: SlideNode }[] = [];
 
   let i = 0;
   while (i < lines.length) {
@@ -283,7 +286,7 @@ function extractCustomBlocks(
       { let depth = 0;
         while (i < lines.length) {
           const l = lines[i];
-          if (/^:::(header|footer)\s*$/.test(l) || /^:::warp\s+\S/.test(l) || /^:::details\s+/.test(l)) { depth++; }
+          if (/^:::(header|footer)\s*$/.test(l) || /^:::warp\s+\S/.test(l) || /^:::details\s+/.test(l) || /^:::slide(?:\s|$)/.test(l)) { depth++; }
           else if (/^\s*:::\s*$/.test(l)) { if (depth === 0) break; depth--; }
           innerLines.push(l); i++;
         } i++; } // skip :::
@@ -315,7 +318,7 @@ function extractCustomBlocks(
       { let depth = 0;
         while (i < lines.length) {
           const l = lines[i];
-          if (/^:::(header|footer)\s*$/.test(l) || /^:::warp\s+\S/.test(l) || /^:::details\s+/.test(l)) { depth++; }
+          if (/^:::(header|footer)\s*$/.test(l) || /^:::warp\s+\S/.test(l) || /^:::details\s+/.test(l) || /^:::slide(?:\s|$)/.test(l)) { depth++; }
           else if (/^\s*:::\s*$/.test(l)) { if (depth === 0) break; depth--; }
           innerLines.push(l); i++;
         } i++; }
@@ -349,7 +352,7 @@ function extractCustomBlocks(
       { let depth = 0;
         while (i < lines.length) {
           const l = lines[i];
-          if (/^:::(header|footer)\s*$/.test(l) || /^:::warp\s+\S/.test(l) || /^:::details\s+/.test(l)) { depth++; }
+          if (/^:::(header|footer)\s*$/.test(l) || /^:::warp\s+\S/.test(l) || /^:::details\s+/.test(l) || /^:::slide(?:\s|$)/.test(l)) { depth++; }
           else if (/^\s*:::\s*$/.test(l)) { if (depth === 0) break; depth--; }
           innerLines.push(l); i++;
         } i++; }
@@ -377,7 +380,7 @@ function extractCustomBlocks(
       { let depth = 0;
         while (i < lines.length) {
           const l = lines[i];
-          if (/^:::(header|footer)\s*$/.test(l) || /^:::warp\s+\S/.test(l) || /^:::details\s+/.test(l)) { depth++; }
+          if (/^:::(header|footer)\s*$/.test(l) || /^:::warp\s+\S/.test(l) || /^:::details\s+/.test(l) || /^:::slide(?:\s|$)/.test(l)) { depth++; }
           else if (/^\s*:::\s*$/.test(l)) { if (depth === 0) break; depth--; }
           innerLines.push(l); i++;
         } i++; }
@@ -413,11 +416,50 @@ function extractCustomBlocks(
       continue;
     }
 
+    const slideM = line.match(/^:::slide(?:\s+(.*?))?\s*$/);
+    if (slideM) {
+      const title = slideM[1] || undefined;
+      const innerLines: string[] = [];
+      const startIdx = remainingLines.length;
+      i++;
+      { let depth = 0;
+        while (i < lines.length) {
+          const l = lines[i];
+          if (/^:::(header|footer)\s*$/.test(l) || /^:::warp\s+\S/.test(l) || /^:::details\s+/.test(l) || /^:::slide(?:\s|$)/.test(l)) { depth++; }
+          else if (/^\s*:::\s*$/.test(l)) { if (depth === 0) break; depth--; }
+          innerLines.push(l); i++;
+        } i++; }
+      const nestedExtracted = extractCustomBlocks(innerLines, ctx);
+      Object.assign(warpDefs, nestedExtracted.warpDefs);
+      let slideChildren = parseBlocks(nestedExtracted.remainingLines, ctx);
+      if (nestedExtracted.detailsBlocks.length > 0) {
+        slideChildren = slideChildren.map((node) => {
+          if (node.type === "paragraph" && node.children.length === 1 && node.children[0].type === "text") {
+            const txt = (node.children[0] as { type: string; text: string }).text;
+            const pm = txt.match(/^__DETAILS_PLACEHOLDER_(\d+)__$/);
+            if (pm) {
+              const idx = parseInt(pm[1], 10);
+              if (nestedExtracted.detailsBlocks[idx]) return nestedExtracted.detailsBlocks[idx].node;
+            }
+          }
+          return node;
+        });
+      }
+      const slideNode: SlideNode = {
+        type: "slide",
+        ...(title !== undefined && { title }),
+        children: slideChildren,
+      };
+      remainingLines.push(`__SLIDE_PLACEHOLDER_${slideBlocks.length}__`);
+      slideBlocks.push({ startIdx, node: slideNode });
+      continue;
+    }
+
     remainingLines.push(line);
     i++;
   }
 
-  return { header, footer, warpDefs, remainingLines, detailsBlocks };
+  return { header, footer, warpDefs, remainingLines, detailsBlocks, slideBlocks };
 }
 
 // ============================================================
@@ -779,7 +821,8 @@ function parseParagraph(
       /^\s*\|/.test(line) ||
       /^\s*~\s*\|/.test(line) ||
       /^:::/.test(line) ||
-      /^__DETAILS_PLACEHOLDER_/.test(line)
+      /^__DETAILS_PLACEHOLDER_/.test(line) ||
+      /^__SLIDE_PLACEHOLDER_/.test(line)
     ) {
       break;
     }
@@ -818,8 +861,8 @@ export function parseBlocks(lines: string[], ctx: ParseContext): BlockNode[] {
       continue;
     }
 
-    // Details placeholder
-    if (/^__DETAILS_PLACEHOLDER_\d+__$/.test(line)) {
+    // Details / Slide placeholder
+    if (/^__DETAILS_PLACEHOLDER_\d+__$/.test(line) || /^__SLIDE_PLACEHOLDER_\d+__$/.test(line)) {
       // Will be replaced during post-processing
       nodes.push({ type: "paragraph", children: [{ type: "text", text: line }] });
       i++;
@@ -881,8 +924,8 @@ export function parseDocument(markdown: string): Document {
   // Parse remaining body blocks
   let body = parseBlocks(extracted.remainingLines, ctx);
 
-  // Replace details placeholders with actual nodes
-  if (extracted.detailsBlocks.length > 0) {
+  // Replace details and slide placeholders with actual nodes
+  if (extracted.detailsBlocks.length > 0 || extracted.slideBlocks.length > 0) {
     body = body.map((node) => {
       if (
         node.type === "paragraph" &&
@@ -890,15 +933,25 @@ export function parseDocument(markdown: string): Document {
         node.children[0].type === "text"
       ) {
         const text = (node.children[0] as { type: string; text: string }).text;
-        const m = text.match(/^__DETAILS_PLACEHOLDER_(\d+)__$/);
-        if (m) {
-          const idx = parseInt(m[1], 10);
+        const dm = text.match(/^__DETAILS_PLACEHOLDER_(\d+)__$/);
+        if (dm) {
+          const idx = parseInt(dm[1], 10);
           return extracted.detailsBlocks[idx].node;
+        }
+        const sm = text.match(/^__SLIDE_PLACEHOLDER_(\d+)__$/);
+        if (sm) {
+          const idx = parseInt(sm[1], 10);
+          return extracted.slideBlocks[idx].node;
         }
       }
       return node;
     });
   }
+
+  // Collect slide nodes from body (slide mode)
+  const slides: SlideNode[] = body.filter(
+    (node): node is SlideNode => node.type === "slide"
+  );
 
   return {
     header: extracted.header,
@@ -908,5 +961,6 @@ export function parseDocument(markdown: string): Document {
     footnoteDefs: ctx.footnoteDefs,
     footnoteRefs: ctx.footnoteRefs,
     warpDefs: extracted.warpDefs,
+    slides,
   };
 }

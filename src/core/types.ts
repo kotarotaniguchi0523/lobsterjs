@@ -193,6 +193,13 @@ export interface WarpDefinitionNode {
   children: BlockNode[];
 }
 
+/** :::slide [Title] ... ::: */
+export interface SlideNode {
+  type: "slide";
+  title?: string;
+  children: BlockNode[];
+}
+
 export type BlockNode =
   | HeadingNode
   | ParagraphNode
@@ -205,7 +212,8 @@ export type BlockNode =
   | HeaderContainerNode
   | FooterContainerNode
   | DetailsNode
-  | WarpDefinitionNode;
+  | WarpDefinitionNode
+  | SlideNode;
 
 // ============================================================
 // Document
@@ -225,6 +233,8 @@ export interface Document {
   /** Ordered list of footnote IDs in the order they're first referenced */
   footnoteRefs: string[];
   warpDefs: Record<string, WarpDefinitionNode>;
+  /** Slide nodes extracted from :::slide blocks (slide mode when non-empty) */
+  slides: SlideNode[];
 }
 
 // ============================================================

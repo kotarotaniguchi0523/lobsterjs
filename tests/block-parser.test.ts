@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { parseDocument, parseBlocks } from "../src/core/block-parser.js";
-import type { ParseContext, HeadingNode, ParagraphNode, CodeBlockNode, HorizontalRuleNode, BlockquoteNode, BulletListNode, OrderedListNode, TableNode } from "../src/core/types.js";
+import type { ParseContext, HeadingNode, ParagraphNode, CodeBlockNode, HorizontalRuleNode, BlockquoteNode, BulletListNode, OrderedListNode, TableNode, SlideNode } from "../src/core/types.js";
 
 function makeCtx(): ParseContext {
   return {
@@ -446,5 +446,83 @@ describe("parseDocument", () => {
     expect(doc.body.length).toBeGreaterThan(3);
     expect(doc.body[0].type).toBe("heading");
     expect(doc.body[1].type).toBe("paragraph");
+  });
+
+  it("extracts :::slide without title", () => {
+    const md = ":::slide\n# Hello\n:::";
+    const doc = parseDocument(md);
+    expect(doc.body[0].type).toBe("slide");
+    expect(doc.slides.length).toBe(1);
+    const slide = doc.slides[0];
+    expect(slide.title).toBeUndefined();
+    expect(slide.children[0].type).toBe("heading");
+  });
+
+  it("extracts :::slide with title", () => {
+    const md = ":::slide Introduction\n# Hello\n:::";
+    const doc = parseDocument(md);
+    const slide = doc.slides[0];
+    expect(slide.title).toBe("Introduction");
+  });
+
+  it("extracts multiple slides", () => {
+    const md = [
+      ":::slide",
+      "# Slide 1",
+      ":::",
+      "",
+      ":::slide Second",
+      "# Slide 2",
+      ":::",
+    ].join("\n");
+    const doc = parseDocument(md);
+    expect(doc.slides.length).toBe(2);
+    expect(doc.slides[0].title).toBeUndefined();
+    expect(doc.slides[1].title).toBe("Second");
+  });
+
+  it("slides coexist with non-slide body blocks", () => {
+    const md = [
+      "Intro paragraph",
+      "",
+      ":::slide",
+      "# Slide 1",
+      ":::",
+    ].join("\n");
+    const doc = parseDocument(md);
+    expect(doc.body[0].type).toBe("paragraph");
+    expect(doc.body[1].type).toBe("slide");
+    expect(doc.slides.length).toBe(1);
+  });
+
+  it(":::details nested inside :::slide is extracted correctly", () => {
+    const md = [
+      ":::slide",
+      ":::details FAQ",
+      "Answer here",
+      ":::",
+      ":::",
+    ].join("\n");
+    const doc = parseDocument(md);
+    expect(doc.slides.length).toBe(1);
+    const slide = doc.slides[0];
+    expect(slide.children[0].type).toBe("details");
+  });
+
+  it(":::warp nested inside :::slide is accessible", () => {
+    const md = [
+      ":::slide",
+      ":::warp inner-w",
+      "Warp text",
+      ":::",
+      ":::",
+    ].join("\n");
+    const doc = parseDocument(md);
+    expect(doc.warpDefs["inner-w"]).toBeDefined();
+  });
+
+  it("document without slides has empty slides array", () => {
+    const doc = parseDocument("# Hello\n\nJust a normal document");
+    expect(doc.slides).toEqual([]);
   });
 });

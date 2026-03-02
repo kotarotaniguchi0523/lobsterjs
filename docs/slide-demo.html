@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>lobster.js — Slide Demo</title>
+    <link rel="stylesheet" href="./themes/slide.css">
+  </head>
+  <body>
+    <div id="deck"></div>
+    <script type="module">
+      import { loadMarkdown } from './lobster.js';
+      loadMarkdown('./slide-demo.md', document.getElementById('deck'))
+        .catch(err => {
+          document.getElementById('deck').textContent = 'Failed to load: ' + err.message;
+        });
+    </script>
+  </body>
+</html>

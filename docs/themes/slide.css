@@ -1,0 +1,485 @@
+/* ============================================================
+ * lobster.js — Slide Theme
+ *
+ * CSS-only slide presentation powered by:
+ *   - scroll-snap (all browsers)
+ *   - @property (Baseline 2025)
+ *   - @starting-style (Chrome 117+, Firefox 129+, Safari 17.5+)
+ *   - Container Queries (all browsers)
+ *   - Individual transforms (Chrome 104+, Firefox 72+, Safari 14.1+)
+ *   - linear() easing (Chrome 113+, Firefox 112+, Safari 17.2+)
+ * ============================================================ */
+
+/* --- Custom properties for gradient animation --- */
+
+@property --slide-bg-start {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: #0f0c29;
+}
+
+@property --slide-bg-end {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: #302b63;
+}
+
+/* --- Reset & base --- */
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+  font-family: "Inter", "Helvetica Neue", Arial, sans-serif;
+  color: #e0e0e0;
+  background: #0a0a0a;
+}
+
+/* --- Slide deck container --- */
+
+.lbs-slide-deck {
+  scroll-snap-type: y mandatory;
+  overflow-y: scroll;
+  height: 100vh;
+  scroll-behavior: smooth;
+  scrollbar-width: none; /* Firefox */
+}
+
+.lbs-slide-deck::-webkit-scrollbar {
+  display: none; /* Chrome/Safari */
+}
+
+/* --- Individual slide --- */
+
+.lbs-slide {
+  min-height: 100vh;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 4rem 8rem;
+  text-align: center;
+  position: relative;
+
+  container-type: inline-size;
+
+  /* Gradient background using @property for smooth transition */
+  background: linear-gradient(135deg, var(--slide-bg-start), var(--slide-bg-end));
+  transition: --slide-bg-start 0.8s ease, --slide-bg-end 0.8s ease;
+}
+
+.lbs-slide:nth-child(odd) {
+  --slide-bg-start: #0f0c29;
+  --slide-bg-end: #302b63;
+}
+
+.lbs-slide:nth-child(even) {
+  --slide-bg-start: #1a1a2e;
+  --slide-bg-end: #16213e;
+}
+
+.lbs-slide.lbs-slide-active:nth-child(odd) {
+  --slide-bg-start: #24243e;
+  --slide-bg-end: #302b63;
+}
+
+.lbs-slide.lbs-slide-active:nth-child(even) {
+  --slide-bg-start: #0f3460;
+  --slide-bg-end: #16213e;
+}
+
+/* --- Typography --- */
+
+.lbs-heading-1 {
+  font-size: clamp(2.5rem, 5cqi, 5rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  margin-bottom: 1rem;
+  background: linear-gradient(135deg, #fff, #a8b8d8);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.lbs-heading-2 {
+  font-size: clamp(1.8rem, 3.5cqi, 3.5rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  margin-bottom: 0.8rem;
+  color: #fff;
+}
+
+.lbs-heading-3 {
+  font-size: clamp(1.4rem, 2.5cqi, 2.5rem);
+  font-weight: 600;
+  margin-bottom: 0.6rem;
+  color: #d0d0e8;
+}
+
+.lbs-paragraph {
+  font-size: clamp(1rem, 2cqi, 1.5rem);
+  line-height: 1.6;
+  max-width: 50ch;
+  color: #b0b0c8;
+  margin-bottom: 1rem;
+}
+
+/* --- Lists --- */
+
+.lbs-ul, .lbs-ol {
+  text-align: left;
+  list-style: none;
+  max-width: 50ch;
+  width: 100%;
+}
+
+.lbs-list-item {
+  font-size: clamp(1rem, 1.8cqi, 1.4rem);
+  line-height: 1.8;
+  padding: 0.3rem 0;
+  padding-left: 1.5em;
+  position: relative;
+  color: #c8c8e0;
+}
+
+.lbs-ul .lbs-list-item::before {
+  content: "—";
+  position: absolute;
+  left: 0;
+  color: #6c63ff;
+}
+
+/* --- Code --- */
+
+.lbs-code-block {
+  text-align: left;
+  max-width: 70ch;
+  width: 100%;
+  margin: 1rem 0;
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+.lbs-code-block pre {
+  background: rgba(0, 0, 0, 0.4);
+  padding: 1.5rem;
+  overflow-x: auto;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 0.5rem;
+}
+
+.lbs-code-block code {
+  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-size: clamp(0.8rem, 1.4cqi, 1.1rem);
+  color: #d4d4d4;
+}
+
+.lbs-code-span {
+  background: rgba(255, 255, 255, 0.1);
+  padding: 0.15em 0.4em;
+  border-radius: 0.25em;
+  font-size: 0.9em;
+}
+
+/* --- Emphasis & decorations --- */
+
+.lbs-strong {
+  font-weight: 700;
+  color: #fff;
+}
+
+.lbs-emphasis {
+  font-style: italic;
+  color: #b8c8f0;
+}
+
+.lbs-strikethrough {
+  text-decoration: line-through;
+  opacity: 0.5;
+}
+
+/* --- Images --- */
+
+.lbs-image {
+  max-width: 80%;
+  max-height: 60vh;
+  object-fit: contain;
+  border-radius: 0.5rem;
+  margin: 1rem 0;
+}
+
+/* --- Tables --- */
+
+.lbs-table {
+  border-collapse: collapse;
+  margin: 1rem 0;
+  font-size: clamp(0.9rem, 1.5cqi, 1.1rem);
+}
+
+.lbs-table th,
+.lbs-table td {
+  padding: 0.5rem 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.lbs-table th {
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font-weight: 600;
+}
+
+.lbs-table td {
+  color: #c0c0d8;
+}
+
+.lbs-table-silent {
+  border: none;
+}
+
+.lbs-table-silent th,
+.lbs-table-silent td {
+  border: none;
+}
+
+/* --- Blockquote --- */
+
+.lbs-blockquote {
+  text-align: left;
+  max-width: 50ch;
+  border-left: 3px solid #6c63ff;
+  padding-left: 1.5rem;
+  margin: 1rem 0;
+  color: #a0a0c0;
+  font-style: italic;
+}
+
+/* --- HR --- */
+
+.lbs-hr {
+  border: none;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+  margin: 2rem auto;
+  max-width: 60%;
+}
+
+/* --- Details --- */
+
+.lbs-details {
+  text-align: left;
+  max-width: 50ch;
+  width: 100%;
+  margin: 1rem 0;
+}
+
+.lbs-summary {
+  cursor: pointer;
+  color: #8888c8;
+  font-weight: 600;
+}
+
+/* --- Header / Footer --- */
+
+.lbs-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  padding: 0.8rem 2rem;
+  background: rgba(10, 10, 10, 0.8);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.lbs-footer {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  padding: 0.5rem 2rem;
+  background: rgba(10, 10, 10, 0.8);
+  backdrop-filter: blur(10px);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 0.85rem;
+  color: #666;
+  text-align: center;
+}
+
+/* ============================================================
+ * Entry animations (triggered by .lbs-slide-active)
+ *
+ * All elements start hidden; .lbs-slide-active reveals them
+ * with staggered transitions using individual transforms.
+ * ============================================================ */
+
+/* --- Headings: slide up + fade in --- */
+
+.lbs-slide .lbs-heading-1,
+.lbs-slide .lbs-heading-2,
+.lbs-slide .lbs-heading-3 {
+  opacity: 0;
+  translate: 0 40px;
+  transition: opacity 0.6s ease-out, translate 0.6s ease-out;
+}
+
+.lbs-slide.lbs-slide-active .lbs-heading-1 {
+  opacity: 1;
+  translate: 0 0;
+  transition-delay: 0.1s;
+}
+
+.lbs-slide.lbs-slide-active .lbs-heading-2 {
+  opacity: 1;
+  translate: 0 0;
+  transition-delay: 0.15s;
+}
+
+.lbs-slide.lbs-slide-active .lbs-heading-3 {
+  opacity: 1;
+  translate: 0 0;
+  transition-delay: 0.2s;
+}
+
+/* --- Paragraphs: fade in --- */
+
+.lbs-slide .lbs-paragraph {
+  opacity: 0;
+  translate: 0 20px;
+  transition: opacity 0.5s ease-out, translate 0.5s ease-out;
+}
+
+.lbs-slide.lbs-slide-active .lbs-paragraph {
+  opacity: 1;
+  translate: 0 0;
+  transition-delay: 0.3s;
+}
+
+/* --- List items: staggered slide-in from left --- */
+
+.lbs-slide .lbs-list-item {
+  opacity: 0;
+  translate: -30px 0;
+  transition: opacity 0.4s ease-out, translate 0.4s ease-out;
+}
+
+.lbs-slide.lbs-slide-active .lbs-list-item {
+  opacity: 1;
+  translate: 0 0;
+}
+
+.lbs-slide.lbs-slide-active .lbs-list-item:nth-child(1) { transition-delay: 0.3s; }
+.lbs-slide.lbs-slide-active .lbs-list-item:nth-child(2) { transition-delay: 0.45s; }
+.lbs-slide.lbs-slide-active .lbs-list-item:nth-child(3) { transition-delay: 0.6s; }
+.lbs-slide.lbs-slide-active .lbs-list-item:nth-child(4) { transition-delay: 0.75s; }
+.lbs-slide.lbs-slide-active .lbs-list-item:nth-child(5) { transition-delay: 0.9s; }
+.lbs-slide.lbs-slide-active .lbs-list-item:nth-child(6) { transition-delay: 1.05s; }
+
+/* --- Code blocks: scale in --- */
+
+.lbs-slide .lbs-code-block {
+  opacity: 0;
+  scale: 0.95;
+  transition: opacity 0.5s ease-out, scale 0.5s ease-out;
+  transition-delay: 0.35s;
+}
+
+.lbs-slide.lbs-slide-active .lbs-code-block {
+  opacity: 1;
+  scale: 1;
+}
+
+/* --- Images: fade + scale --- */
+
+.lbs-slide .lbs-image {
+  opacity: 0;
+  scale: 0.9;
+  transition: opacity 0.6s ease-out, scale 0.6s ease-out;
+  transition-delay: 0.25s;
+}
+
+.lbs-slide.lbs-slide-active .lbs-image {
+  opacity: 1;
+  scale: 1;
+}
+
+/* --- Tables: fade in --- */
+
+.lbs-slide .lbs-table {
+  opacity: 0;
+  translate: 0 20px;
+  transition: opacity 0.5s ease-out, translate 0.5s ease-out;
+  transition-delay: 0.35s;
+}
+
+.lbs-slide.lbs-slide-active .lbs-table {
+  opacity: 1;
+  translate: 0 0;
+}
+
+/* --- Blockquotes: slide in from left --- */
+
+.lbs-slide .lbs-blockquote {
+  opacity: 0;
+  translate: -20px 0;
+  transition: opacity 0.5s ease-out, translate 0.5s ease-out;
+  transition-delay: 0.3s;
+}
+
+.lbs-slide.lbs-slide-active .lbs-blockquote {
+  opacity: 1;
+  translate: 0 0;
+}
+
+/* ============================================================
+ * Container queries for responsive slides
+ * ============================================================ */
+
+@container (max-width: 600px) {
+  .lbs-slide {
+    padding: 2rem 1.5rem;
+  }
+
+  .lbs-image {
+    max-width: 95%;
+  }
+}
+
+@container (min-width: 1400px) {
+  .lbs-slide {
+    padding: 4rem 12rem;
+  }
+}
+
+/* ============================================================
+ * Slide progress indicator (pure CSS via counter)
+ * ============================================================ */
+
+.lbs-slide-deck {
+  counter-reset: slide;
+}
+
+.lbs-slide {
+  counter-increment: slide;
+}
+
+.lbs-slide::after {
+  content: counter(slide);
+  position: absolute;
+  bottom: 1.5rem;
+  right: 2rem;
+  font-size: 0.85rem;
+  color: rgba(255, 255, 255, 0.2);
+  font-variant-numeric: tabular-nums;
+}

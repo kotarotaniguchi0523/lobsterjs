@@ -5,9 +5,75 @@ import { renderDocument } from "./renderer.js";
 /**
  * Renders a Document AST into the given DOM container element.
  * Replaces the container's innerHTML with the rendered HTML.
+ * If the document contains slides, initializes slide navigation.
  */
 export function renderToDOM(doc: Document, container: HTMLElement): void {
   container.innerHTML = renderDocument(doc);
+
+  const deck = container.querySelector<HTMLElement>(".lbs-slide-deck");
+  if (deck) {
+    initSlides(deck);
+  }
+}
+
+/**
+ * Initializes slide deck interactivity:
+ * - IntersectionObserver to toggle .lbs-slide-active on visible slides
+ * - Keyboard navigation (arrows, space) for slide-by-slide movement
+ */
+function initSlides(deck: HTMLElement): void {
+  const slides = Array.from(deck.querySelectorAll<HTMLElement>(".lbs-slide"));
+  if (slides.length === 0) return;
+
+  // Mark the first slide as active initially
+  slides[0].classList.add("lbs-slide-active");
+
+  // IntersectionObserver: toggle .lbs-slide-active when slide is ≥50% visible
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("lbs-slide-active");
+        } else {
+          entry.target.classList.remove("lbs-slide-active");
+        }
+      }
+    },
+    { root: deck, threshold: 0.5 }
+  );
+
+  for (const slide of slides) {
+    observer.observe(slide);
+  }
+
+  // Keyboard navigation
+  let currentIndex = 0;
+
+  function goToSlide(index: number): void {
+    const clamped = Math.max(0, Math.min(index, slides.length - 1));
+    if (clamped === currentIndex) return;
+    currentIndex = clamped;
+    slides[currentIndex].scrollIntoView({ behavior: "smooth" });
+  }
+
+  document.addEventListener("keydown", (e: KeyboardEvent) => {
+    // Only handle when the deck is in the viewport
+    if (!deck.offsetParent && deck.style.display !== "") return;
+
+    switch (e.key) {
+      case "ArrowDown":
+      case "ArrowRight":
+      case " ":
+        e.preventDefault();
+        goToSlide(currentIndex + 1);
+        break;
+      case "ArrowUp":
+      case "ArrowLeft":
+        e.preventDefault();
+        goToSlide(currentIndex - 1);
+        break;
+    }
+  });
 }
 
 /**

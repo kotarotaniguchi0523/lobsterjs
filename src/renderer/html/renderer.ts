@@ -16,6 +16,7 @@ import type {
   FooterContainerNode,
   DetailsNode,
   WarpDefinitionNode,
+  SlideNode,
   TextNode,
   EmphasisNode,
   StrongNode,
@@ -177,6 +178,8 @@ function renderBlockNode(node: BlockNode, ctx: RenderContext): string {
       return renderFooterContainer(node as FooterContainerNode, ctx);
     case "details":
       return renderDetails(node as DetailsNode, ctx);
+    case "slide":
+      return renderSlide(node as SlideNode, ctx);
     case "warp_definition":
       // Warp definitions are not rendered inline; they're referenced via [~id]
       return "";
@@ -295,6 +298,12 @@ function renderFooterContainer(
   return `<footer class="lbs-footer">${content}</footer>`;
 }
 
+function renderSlide(node: SlideNode, ctx: RenderContext): string {
+  const content = renderBlockNodes(node.children, ctx);
+  const titleAttr = node.title ? ` data-slide-title="${escapeHtml(node.title)}"` : "";
+  return `<section class="lbs-slide"${titleAttr}>\n${content}\n</section>`;
+}
+
 function renderDetails(node: DetailsNode, ctx: RenderContext): string {
   const content = renderBlockNodes(node.children, ctx);
   return `<details class="lbs-details">\n<summary class="lbs-summary">${escapeHtml(node.title)}</summary>\n${content}\n</details>`;
@@ -332,13 +341,33 @@ export function renderDocument(doc: Document): string {
     warpDefs: doc.warpDefs,
   };
 
+  const isSlideMode = doc.slides.length > 0;
+
   const parts: string[] = [];
 
   if (doc.header) {
     parts.push(renderHeaderContainer(doc.header, ctx));
   }
 
-  parts.push(renderBlockNodes(doc.body, ctx));
+  if (isSlideMode) {
+    // Render body: non-slide blocks render normally, slides get numbered
+    let slideNum = 0;
+    const bodyParts: string[] = [];
+    for (const node of doc.body) {
+      if (node.type === "slide") {
+        slideNum++;
+        const s = node as SlideNode;
+        const content = renderBlockNodes(s.children, ctx);
+        const titleAttr = s.title ? ` data-slide-title="${escapeHtml(s.title)}"` : "";
+        bodyParts.push(`<section class="lbs-slide" data-slide="${slideNum}"${titleAttr}>\n${content}\n</section>`);
+      } else {
+        bodyParts.push(renderBlockNode(node, ctx));
+      }
+    }
+    parts.push(`<div class="lbs-slide-deck">\n${bodyParts.filter(Boolean).join("\n")}\n</div>`);
+  } else {
+    parts.push(renderBlockNodes(doc.body, ctx));
+  }
 
   if (doc.footnoteRefs.length > 0) {
     parts.push(renderFootnotes(doc, ctx));

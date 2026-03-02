@@ -202,6 +202,50 @@ describe("toHTML — custom blocks", () => {
   });
 });
 
+describe("toHTML — slides", () => {
+  it(":::slide renders inside lbs-slide-deck wrapper", () => {
+    const md = ":::slide\n# Hello\n:::";
+    const html = toHTML(md);
+    expect(html).toContain("lbs-slide-deck");
+    expect(html).toContain("lbs-slide");
+    expect(html).toContain('data-slide="1"');
+    expect(html).toContain("Hello");
+  });
+
+  it(":::slide with title adds data-slide-title", () => {
+    const md = ":::slide My Title\n# Content\n:::";
+    const html = toHTML(md);
+    expect(html).toContain('data-slide-title="My Title"');
+  });
+
+  it("multiple slides are numbered sequentially", () => {
+    const md = ":::slide\n# One\n:::\n\n:::slide\n# Two\n:::";
+    const html = toHTML(md);
+    expect(html).toContain('data-slide="1"');
+    expect(html).toContain('data-slide="2"');
+  });
+
+  it("no slides means no lbs-slide-deck wrapper", () => {
+    const html = toHTML("# Normal document");
+    expect(html).not.toContain("lbs-slide-deck");
+  });
+
+  it("slide children are rendered correctly", () => {
+    const md = ":::slide\n# Title\n\n- item1\n- item2\n:::";
+    const html = toHTML(md);
+    expect(html).toContain("lbs-heading-1");
+    expect(html).toContain("lbs-ul");
+    expect(html).toContain("item1");
+  });
+
+  it("data-slide-title escapes HTML", () => {
+    const md = ':::slide <script>alert(1)</script>\n# X\n:::';
+    const html = toHTML(md);
+    expect(html).not.toContain("<script>");
+    expect(html).toContain("&lt;script&gt;");
+  });
+});
+
 describe("toHTML — footnotes", () => {
   it("[^id] renders as superscript link", () => {
     const md = "See[^note]\n\n[^note]: Footnote text";
