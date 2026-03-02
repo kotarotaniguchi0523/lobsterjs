@@ -179,6 +179,8 @@ function renderBlockNode(node: BlockNode, ctx: RenderContext): string {
     case "details":
       return renderDetails(node as DetailsNode, ctx);
     case "slide":
+      // Slides are rendered by renderDocument in slide mode; this fallback
+      // handles any slide node rendered outside of that context.
       return renderSlide(node as SlideNode, ctx);
     case "warp_definition":
       // Warp definitions are not rendered inline; they're referenced via [~id]
@@ -298,10 +300,11 @@ function renderFooterContainer(
   return `<footer class="lbs-footer">${content}</footer>`;
 }
 
-function renderSlide(node: SlideNode, ctx: RenderContext): string {
+function renderSlide(node: SlideNode, ctx: RenderContext, slideNum?: number): string {
   const content = renderBlockNodes(node.children, ctx);
+  const numAttr = slideNum !== undefined ? ` data-slide="${slideNum}"` : "";
   const titleAttr = node.title ? ` data-slide-title="${escapeHtml(node.title)}"` : "";
-  return `<section class="lbs-slide"${titleAttr}>\n${content}\n</section>`;
+  return `<section class="lbs-slide"${numAttr}${titleAttr}>\n${content}\n</section>`;
 }
 
 function renderDetails(node: DetailsNode, ctx: RenderContext): string {
@@ -341,7 +344,7 @@ export function renderDocument(doc: Document): string {
     warpDefs: doc.warpDefs,
   };
 
-  const isSlideMode = doc.slides.length > 0;
+  const hasSlides = doc.body.some((n) => n.type === "slide");
 
   const parts: string[] = [];
 
@@ -349,17 +352,13 @@ export function renderDocument(doc: Document): string {
     parts.push(renderHeaderContainer(doc.header, ctx));
   }
 
-  if (isSlideMode) {
-    // Render body: non-slide blocks render normally, slides get numbered
+  if (hasSlides) {
     let slideNum = 0;
     const bodyParts: string[] = [];
     for (const node of doc.body) {
       if (node.type === "slide") {
         slideNum++;
-        const s = node as SlideNode;
-        const content = renderBlockNodes(s.children, ctx);
-        const titleAttr = s.title ? ` data-slide-title="${escapeHtml(s.title)}"` : "";
-        bodyParts.push(`<section class="lbs-slide" data-slide="${slideNum}"${titleAttr}>\n${content}\n</section>`);
+        bodyParts.push(renderSlide(node as SlideNode, ctx, slideNum));
       } else {
         bodyParts.push(renderBlockNode(node, ctx));
       }

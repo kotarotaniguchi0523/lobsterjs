@@ -233,8 +233,6 @@ export interface Document {
   /** Ordered list of footnote IDs in the order they're first referenced */
   footnoteRefs: string[];
   warpDefs: Record<string, WarpDefinitionNode>;
-  /** Slide nodes extracted from :::slide blocks (slide mode when non-empty) */
-  slides: SlideNode[];
 }
 
 // ============================================================

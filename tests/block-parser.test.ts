@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { parseDocument, parseBlocks } from "../src/core/block-parser.js";
-import type { ParseContext, HeadingNode, ParagraphNode, CodeBlockNode, HorizontalRuleNode, BlockquoteNode, BulletListNode, OrderedListNode, TableNode, SlideNode } from "../src/core/types.js";
+import type { ParseContext, HeadingNode, ParagraphNode, CodeBlockNode, HorizontalRuleNode, BlockquoteNode, BulletListNode, OrderedListNode, TableNode, SlideNode, DetailsNode } from "../src/core/types.js";
 
 function makeCtx(): ParseContext {
   return {
@@ -452,8 +452,7 @@ describe("parseDocument", () => {
     const md = ":::slide\n# Hello\n:::";
     const doc = parseDocument(md);
     expect(doc.body[0].type).toBe("slide");
-    expect(doc.slides.length).toBe(1);
-    const slide = doc.slides[0];
+    const slide = doc.body[0] as SlideNode;
     expect(slide.title).toBeUndefined();
     expect(slide.children[0].type).toBe("heading");
   });
@@ -461,7 +460,7 @@ describe("parseDocument", () => {
   it("extracts :::slide with title", () => {
     const md = ":::slide Introduction\n# Hello\n:::";
     const doc = parseDocument(md);
-    const slide = doc.slides[0];
+    const slide = doc.body[0] as SlideNode;
     expect(slide.title).toBe("Introduction");
   });
 
@@ -476,9 +475,10 @@ describe("parseDocument", () => {
       ":::",
     ].join("\n");
     const doc = parseDocument(md);
-    expect(doc.slides.length).toBe(2);
-    expect(doc.slides[0].title).toBeUndefined();
-    expect(doc.slides[1].title).toBe("Second");
+    expect(doc.body[0].type).toBe("slide");
+    expect(doc.body[1].type).toBe("slide");
+    expect((doc.body[0] as SlideNode).title).toBeUndefined();
+    expect((doc.body[1] as SlideNode).title).toBe("Second");
   });
 
   it("slides coexist with non-slide body blocks", () => {
@@ -492,7 +492,6 @@ describe("parseDocument", () => {
     const doc = parseDocument(md);
     expect(doc.body[0].type).toBe("paragraph");
     expect(doc.body[1].type).toBe("slide");
-    expect(doc.slides.length).toBe(1);
   });
 
   it(":::details nested inside :::slide is extracted correctly", () => {
@@ -504,9 +503,22 @@ describe("parseDocument", () => {
       ":::",
     ].join("\n");
     const doc = parseDocument(md);
-    expect(doc.slides.length).toBe(1);
-    const slide = doc.slides[0];
+    const slide = doc.body[0] as SlideNode;
     expect(slide.children[0].type).toBe("details");
+  });
+
+  it(":::slide nested inside :::details is extracted correctly", () => {
+    const md = [
+      ":::details Slides",
+      ":::slide",
+      "Slide content",
+      ":::",
+      ":::",
+    ].join("\n");
+    const doc = parseDocument(md);
+    expect(doc.body[0].type).toBe("details");
+    const details = doc.body[0] as DetailsNode;
+    expect(details.children[0].type).toBe("slide");
   });
 
   it(":::warp nested inside :::slide is accessible", () => {
@@ -521,8 +533,8 @@ describe("parseDocument", () => {
     expect(doc.warpDefs["inner-w"]).toBeDefined();
   });
 
-  it("document without slides has empty slides array", () => {
+  it("document without slides has no slide nodes in body", () => {
     const doc = parseDocument("# Hello\n\nJust a normal document");
-    expect(doc.slides).toEqual([]);
+    expect(doc.body.every((n) => n.type !== "slide")).toBe(true);
   });
 });

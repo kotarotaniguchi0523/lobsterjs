@@ -16,17 +16,31 @@ export function renderToDOM(doc: Document, container: HTMLElement): void {
   }
 }
 
+/** Cleanup function from the last initSlides call, used to prevent listener leaks */
+let cleanupSlides: (() => void) | null = null;
+
 /**
  * Initializes slide deck interactivity:
  * - IntersectionObserver to toggle .lbs-slide-active on visible slides
  * - Keyboard navigation (arrows, space) for slide-by-slide movement
+ *
+ * Cleans up previous listeners if called again (e.g. re-render).
  */
 function initSlides(deck: HTMLElement): void {
+  // Clean up previous instance to prevent listener accumulation
+  if (cleanupSlides) {
+    cleanupSlides();
+    cleanupSlides = null;
+  }
+
   const slides = Array.from(deck.querySelectorAll<HTMLElement>(".lbs-slide"));
   if (slides.length === 0) return;
 
   // Mark the first slide as active initially
   slides[0].classList.add("lbs-slide-active");
+
+  // Track the current slide index — updated by both observer and keyboard
+  let currentIndex = 0;
 
   // IntersectionObserver: toggle .lbs-slide-active when slide is ≥50% visible
   const observer = new IntersectionObserver(
@@ -34,6 +48,9 @@ function initSlides(deck: HTMLElement): void {
       for (const entry of entries) {
         if (entry.isIntersecting) {
           entry.target.classList.add("lbs-slide-active");
+          // Sync currentIndex with scroll position
+          const idx = slides.indexOf(entry.target as HTMLElement);
+          if (idx !== -1) currentIndex = idx;
         } else {
           entry.target.classList.remove("lbs-slide-active");
         }
@@ -47,33 +64,39 @@ function initSlides(deck: HTMLElement): void {
   }
 
   // Keyboard navigation
-  let currentIndex = 0;
-
-  function goToSlide(index: number): void {
-    const clamped = Math.max(0, Math.min(index, slides.length - 1));
-    if (clamped === currentIndex) return;
-    currentIndex = clamped;
-    slides[currentIndex].scrollIntoView({ behavior: "smooth" });
-  }
-
-  document.addEventListener("keydown", (e: KeyboardEvent) => {
-    // Only handle when the deck is in the viewport
-    if (!deck.offsetParent && deck.style.display !== "") return;
-
+  function onKeydown(e: KeyboardEvent): void {
     switch (e.key) {
       case "ArrowDown":
       case "ArrowRight":
-      case " ":
-        e.preventDefault();
-        goToSlide(currentIndex + 1);
+      case " ": {
+        const next = Math.min(currentIndex + 1, slides.length - 1);
+        if (next !== currentIndex) {
+          e.preventDefault();
+          currentIndex = next;
+          slides[currentIndex].scrollIntoView({ behavior: "smooth" });
+        }
         break;
+      }
       case "ArrowUp":
-      case "ArrowLeft":
-        e.preventDefault();
-        goToSlide(currentIndex - 1);
+      case "ArrowLeft": {
+        const prev = Math.max(currentIndex - 1, 0);
+        if (prev !== currentIndex) {
+          e.preventDefault();
+          currentIndex = prev;
+          slides[currentIndex].scrollIntoView({ behavior: "smooth" });
+        }
         break;
+      }
     }
-  });
+  }
+
+  document.addEventListener("keydown", onKeydown);
+
+  // Store cleanup function
+  cleanupSlides = () => {
+    observer.disconnect();
+    document.removeEventListener("keydown", onKeydown);
+  };
 }
 
 /**

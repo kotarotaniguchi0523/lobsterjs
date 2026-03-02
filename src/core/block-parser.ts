@@ -253,8 +253,89 @@ function removeDefinitionLines(lines: string[]): string[] {
 }
 
 // ============================================================
-// Custom block extraction (:::header, :::footer, :::warp, :::details)
+// Custom block extraction (:::header, :::footer, :::warp, :::details, :::slide)
 // ============================================================
+
+/** Returns true if the line opens a custom block (used for depth tracking) */
+function isCustomBlockOpener(line: string): boolean {
+  return (
+    /^:::(header|footer)\s*$/.test(line) ||
+    /^:::warp\s+\S/.test(line) ||
+    /^:::details\s+/.test(line) ||
+    /^:::slide(?:\s|$)/.test(line)
+  );
+}
+
+/**
+ * Collects inner lines from the current position until the matching `:::`
+ * closer, respecting nested custom blocks via depth tracking.
+ * Returns the inner lines and advances `i` past the closing `:::`.
+ */
+function collectBlockBody(
+  lines: string[],
+  startI: number
+): { innerLines: string[]; nextI: number } {
+  const innerLines: string[] = [];
+  let i = startI;
+  let depth = 0;
+  while (i < lines.length) {
+    const l = lines[i];
+    if (isCustomBlockOpener(l)) {
+      depth++;
+    } else if (/^\s*:::\s*$/.test(l)) {
+      if (depth === 0) break;
+      depth--;
+    }
+    innerLines.push(l);
+    i++;
+  }
+  return { innerLines, nextI: i + 1 }; // skip closing :::
+}
+
+/**
+ * Parses inner lines of a custom block: recursively extracts nested custom
+ * blocks, parses block content, and replaces all placeholders.
+ */
+function parseCustomBlockChildren(
+  innerLines: string[],
+  ctx: ParseContext,
+  warpDefs: Record<string, WarpDefinitionNode>
+): BlockNode[] {
+  const nested = extractCustomBlocks(innerLines, ctx);
+  Object.assign(warpDefs, nested.warpDefs);
+  const children = parseBlocks(nested.remainingLines, ctx);
+  return replacePlaceholders(children, nested);
+}
+
+/** Replaces __DETAILS_PLACEHOLDER__ and __SLIDE_PLACEHOLDER__ paragraphs with actual nodes */
+function replacePlaceholders(
+  nodes: BlockNode[],
+  extracted: ExtractedCustomBlocks
+): BlockNode[] {
+  if (extracted.detailsBlocks.length === 0 && extracted.slideBlocks.length === 0) {
+    return nodes;
+  }
+  return nodes.map((node) => {
+    if (
+      node.type === "paragraph" &&
+      node.children.length === 1 &&
+      node.children[0].type === "text"
+    ) {
+      const txt = (node.children[0] as { type: string; text: string }).text;
+      const dm = txt.match(/^__DETAILS_PLACEHOLDER_(\d+)__$/);
+      if (dm) {
+        const idx = parseInt(dm[1], 10);
+        if (extracted.detailsBlocks[idx]) return extracted.detailsBlocks[idx].node;
+      }
+      const sm = txt.match(/^__SLIDE_PLACEHOLDER_(\d+)__$/);
+      if (sm) {
+        const idx = parseInt(sm[1], 10);
+        if (extracted.slideBlocks[idx]) return extracted.slideBlocks[idx].node;
+      }
+    }
+    return node;
+  });
+}
 
 interface ExtractedCustomBlocks {
   header?: HeaderContainerNode;
@@ -281,90 +362,32 @@ function extractCustomBlocks(
     const line = lines[i];
 
     if (/^:::header\s*$/.test(line)) {
-      const innerLines: string[] = [];
-      i++;
-      { let depth = 0;
-        while (i < lines.length) {
-          const l = lines[i];
-          if (/^:::(header|footer)\s*$/.test(l) || /^:::warp\s+\S/.test(l) || /^:::details\s+/.test(l) || /^:::slide(?:\s|$)/.test(l)) { depth++; }
-          else if (/^\s*:::\s*$/.test(l)) { if (depth === 0) break; depth--; }
-          innerLines.push(l); i++;
-        } i++; } // skip :::
-      // Recursively extract nested :::warp / :::details from this block's content
-      // so that parseBlocks never sees raw :::xxx lines (which would cause infinite loop)
-      const nestedHeader = extractCustomBlocks(innerLines, ctx);
-      Object.assign(warpDefs, nestedHeader.warpDefs);
-      let headerChildren = parseBlocks(nestedHeader.remainingLines, ctx);
-      if (nestedHeader.detailsBlocks.length > 0) {
-        headerChildren = headerChildren.map((node) => {
-          if (node.type === "paragraph" && node.children.length === 1 && node.children[0].type === "text") {
-            const txt = (node.children[0] as { type: string; text: string }).text;
-            const pm = txt.match(/^__DETAILS_PLACEHOLDER_(\d+)__$/);
-            if (pm) {
-              const idx = parseInt(pm[1], 10);
-              if (nestedHeader.detailsBlocks[idx]) return nestedHeader.detailsBlocks[idx].node;
-            }
-          }
-          return node;
-        });
-      }
-      header = { type: "header_container", children: headerChildren };
+      const { innerLines, nextI } = collectBlockBody(lines, i + 1);
+      i = nextI;
+      const children = parseCustomBlockChildren(innerLines, ctx, warpDefs);
+      header = { type: "header_container", children };
       continue;
     }
 
     if (/^:::footer\s*$/.test(line)) {
-      const innerLines: string[] = [];
-      i++;
-      { let depth = 0;
-        while (i < lines.length) {
-          const l = lines[i];
-          if (/^:::(header|footer)\s*$/.test(l) || /^:::warp\s+\S/.test(l) || /^:::details\s+/.test(l) || /^:::slide(?:\s|$)/.test(l)) { depth++; }
-          else if (/^\s*:::\s*$/.test(l)) { if (depth === 0) break; depth--; }
-          innerLines.push(l); i++;
-        } i++; }
-      // Recursively extract nested :::warp / :::details from this block's content
-      // so that parseBlocks never sees raw :::xxx lines (which would cause infinite loop)
-      const nestedFooter = extractCustomBlocks(innerLines, ctx);
-      Object.assign(warpDefs, nestedFooter.warpDefs);
-      let footerChildren = parseBlocks(nestedFooter.remainingLines, ctx);
-      if (nestedFooter.detailsBlocks.length > 0) {
-        footerChildren = footerChildren.map((node) => {
-          if (node.type === "paragraph" && node.children.length === 1 && node.children[0].type === "text") {
-            const txt = (node.children[0] as { type: string; text: string }).text;
-            const pm = txt.match(/^__DETAILS_PLACEHOLDER_(\d+)__$/);
-            if (pm) {
-              const idx = parseInt(pm[1], 10);
-              if (nestedFooter.detailsBlocks[idx]) return nestedFooter.detailsBlocks[idx].node;
-            }
-          }
-          return node;
-        });
-      }
-      footer = { type: "footer_container", children: footerChildren };
+      const { innerLines, nextI } = collectBlockBody(lines, i + 1);
+      i = nextI;
+      const children = parseCustomBlockChildren(innerLines, ctx, warpDefs);
+      footer = { type: "footer_container", children };
       continue;
     }
 
     const warpM = line.match(/^:::warp\s+(\S+)\s*$/);
     if (warpM) {
       const id = warpM[1];
-      const innerLines: string[] = [];
-      i++;
-      { let depth = 0;
-        while (i < lines.length) {
-          const l = lines[i];
-          if (/^:::(header|footer)\s*$/.test(l) || /^:::warp\s+\S/.test(l) || /^:::details\s+/.test(l) || /^:::slide(?:\s|$)/.test(l)) { depth++; }
-          else if (/^\s*:::\s*$/.test(l)) { if (depth === 0) break; depth--; }
-          innerLines.push(l); i++;
-        } i++; }
+      const { innerLines, nextI } = collectBlockBody(lines, i + 1);
+      i = nextI;
       const warpNode: WarpDefinitionNode = {
         type: "warp_definition",
         id,
-        children: [], // filled below
+        children: parseBlocks(innerLines, ctx),
       };
-      warpNode.children = parseBlocks(innerLines, ctx);
-      // If id is duplicated, treat as plain text (spec) — simple: just overwrite
       if (warpDefs[id]) {
-        // Duplicate: mark as invalid (renderer will treat as plain text)
         warpNode.id = `__duplicate_${id}`;
       }
       warpDefs[warpM[1]] = warpNode;
@@ -373,44 +396,11 @@ function extractCustomBlocks(
 
     const detailsM = line.match(/^:::details\s+(.*?)\s*$/);
     if (detailsM) {
-      const title = detailsM[1];
-      const innerLines: string[] = [];
       const startIdx = remainingLines.length;
-      i++;
-      { let depth = 0;
-        while (i < lines.length) {
-          const l = lines[i];
-          if (/^:::(header|footer)\s*$/.test(l) || /^:::warp\s+\S/.test(l) || /^:::details\s+/.test(l) || /^:::slide(?:\s|$)/.test(l)) { depth++; }
-          else if (/^\s*:::\s*$/.test(l)) { if (depth === 0) break; depth--; }
-          innerLines.push(l); i++;
-        } i++; }
-      // Recursively extract nested :::warp / :::details from this block's content
-      // so that parseBlocks never sees raw :::xxx lines (which would cause infinite loop)
-      const nestedExtracted = extractCustomBlocks(innerLines, ctx);
-      // Bubble nested warp defs up to parent scope
-      Object.assign(warpDefs, nestedExtracted.warpDefs);
-      // Parse the cleaned content (:::warp etc. already removed)
-      let detailsChildren = parseBlocks(nestedExtracted.remainingLines, ctx);
-      // Replace any nested :::details placeholders
-      if (nestedExtracted.detailsBlocks.length > 0) {
-        detailsChildren = detailsChildren.map((node) => {
-          if (node.type === "paragraph" && node.children.length === 1 && node.children[0].type === "text") {
-            const txt = (node.children[0] as { type: string; text: string }).text;
-            const pm = txt.match(/^__DETAILS_PLACEHOLDER_(\d+)__$/);
-            if (pm) {
-              const idx = parseInt(pm[1], 10);
-              if (nestedExtracted.detailsBlocks[idx]) return nestedExtracted.detailsBlocks[idx].node;
-            }
-          }
-          return node;
-        });
-      }
-      const detailsNode: DetailsNode = {
-        type: "details",
-        title,
-        children: detailsChildren,
-      };
-      // Insert a placeholder line so position is preserved
+      const { innerLines, nextI } = collectBlockBody(lines, i + 1);
+      i = nextI;
+      const children = parseCustomBlockChildren(innerLines, ctx, warpDefs);
+      const detailsNode: DetailsNode = { type: "details", title: detailsM[1], children };
       remainingLines.push(`__DETAILS_PLACEHOLDER_${detailsBlocks.length}__`);
       detailsBlocks.push({ startIdx, node: detailsNode });
       continue;
@@ -418,37 +408,14 @@ function extractCustomBlocks(
 
     const slideM = line.match(/^:::slide(?:\s+(.*?))?\s*$/);
     if (slideM) {
-      const title = slideM[1] || undefined;
-      const innerLines: string[] = [];
       const startIdx = remainingLines.length;
-      i++;
-      { let depth = 0;
-        while (i < lines.length) {
-          const l = lines[i];
-          if (/^:::(header|footer)\s*$/.test(l) || /^:::warp\s+\S/.test(l) || /^:::details\s+/.test(l) || /^:::slide(?:\s|$)/.test(l)) { depth++; }
-          else if (/^\s*:::\s*$/.test(l)) { if (depth === 0) break; depth--; }
-          innerLines.push(l); i++;
-        } i++; }
-      const nestedExtracted = extractCustomBlocks(innerLines, ctx);
-      Object.assign(warpDefs, nestedExtracted.warpDefs);
-      let slideChildren = parseBlocks(nestedExtracted.remainingLines, ctx);
-      if (nestedExtracted.detailsBlocks.length > 0) {
-        slideChildren = slideChildren.map((node) => {
-          if (node.type === "paragraph" && node.children.length === 1 && node.children[0].type === "text") {
-            const txt = (node.children[0] as { type: string; text: string }).text;
-            const pm = txt.match(/^__DETAILS_PLACEHOLDER_(\d+)__$/);
-            if (pm) {
-              const idx = parseInt(pm[1], 10);
-              if (nestedExtracted.detailsBlocks[idx]) return nestedExtracted.detailsBlocks[idx].node;
-            }
-          }
-          return node;
-        });
-      }
+      const { innerLines, nextI } = collectBlockBody(lines, i + 1);
+      i = nextI;
+      const children = parseCustomBlockChildren(innerLines, ctx, warpDefs);
       const slideNode: SlideNode = {
         type: "slide",
-        ...(title !== undefined && { title }),
-        children: slideChildren,
+        ...(slideM[1] ? { title: slideM[1] } : {}),
+        children,
       };
       remainingLines.push(`__SLIDE_PLACEHOLDER_${slideBlocks.length}__`);
       slideBlocks.push({ startIdx, node: slideNode });
@@ -921,36 +888,10 @@ export function parseDocument(markdown: string): Document {
   // Attach warp defs to context so inline parser can resolve [~id]
   ctx.warpDefs = extracted.warpDefs;
 
-  // Parse remaining body blocks
-  let body = parseBlocks(extracted.remainingLines, ctx);
-
-  // Replace details and slide placeholders with actual nodes
-  if (extracted.detailsBlocks.length > 0 || extracted.slideBlocks.length > 0) {
-    body = body.map((node) => {
-      if (
-        node.type === "paragraph" &&
-        node.children.length === 1 &&
-        node.children[0].type === "text"
-      ) {
-        const text = (node.children[0] as { type: string; text: string }).text;
-        const dm = text.match(/^__DETAILS_PLACEHOLDER_(\d+)__$/);
-        if (dm) {
-          const idx = parseInt(dm[1], 10);
-          return extracted.detailsBlocks[idx].node;
-        }
-        const sm = text.match(/^__SLIDE_PLACEHOLDER_(\d+)__$/);
-        if (sm) {
-          const idx = parseInt(sm[1], 10);
-          return extracted.slideBlocks[idx].node;
-        }
-      }
-      return node;
-    });
-  }
-
-  // Collect slide nodes from body (slide mode)
-  const slides: SlideNode[] = body.filter(
-    (node): node is SlideNode => node.type === "slide"
+  // Parse remaining body blocks and replace placeholders
+  const body = replacePlaceholders(
+    parseBlocks(extracted.remainingLines, ctx),
+    extracted
   );
 
   return {
@@ -961,6 +902,5 @@ export function parseDocument(markdown: string): Document {
     footnoteDefs: ctx.footnoteDefs,
     footnoteRefs: ctx.footnoteRefs,
     warpDefs: extracted.warpDefs,
-    slides,
   };
 }
