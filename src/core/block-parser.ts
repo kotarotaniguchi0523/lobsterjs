@@ -256,87 +256,6 @@ function removeDefinitionLines(lines: string[]): string[] {
 // Custom block extraction (:::header, :::footer, :::warp, :::details, :::slide)
 // ============================================================
 
-/** Returns true if the line opens a custom block (used for depth tracking) */
-function isCustomBlockOpener(line: string): boolean {
-  return (
-    /^:::(header|footer)\s*$/.test(line) ||
-    /^:::warp\s+\S/.test(line) ||
-    /^:::details\s+/.test(line) ||
-    /^:::slide(?:\s|$)/.test(line)
-  );
-}
-
-/**
- * Collects inner lines from the current position until the matching `:::`
- * closer, respecting nested custom blocks via depth tracking.
- * Returns the inner lines and advances `i` past the closing `:::`.
- */
-function collectBlockBody(
-  lines: string[],
-  startI: number
-): { innerLines: string[]; nextI: number } {
-  const innerLines: string[] = [];
-  let i = startI;
-  let depth = 0;
-  while (i < lines.length) {
-    const l = lines[i];
-    if (isCustomBlockOpener(l)) {
-      depth++;
-    } else if (/^\s*:::\s*$/.test(l)) {
-      if (depth === 0) break;
-      depth--;
-    }
-    innerLines.push(l);
-    i++;
-  }
-  return { innerLines, nextI: i + 1 }; // skip closing :::
-}
-
-/**
- * Parses inner lines of a custom block: recursively extracts nested custom
- * blocks, parses block content, and replaces all placeholders.
- */
-function parseCustomBlockChildren(
-  innerLines: string[],
-  ctx: ParseContext,
-  warpDefs: Record<string, WarpDefinitionNode>
-): BlockNode[] {
-  const nested = extractCustomBlocks(innerLines, ctx);
-  Object.assign(warpDefs, nested.warpDefs);
-  const children = parseBlocks(nested.remainingLines, ctx);
-  return replacePlaceholders(children, nested);
-}
-
-/** Replaces __DETAILS_PLACEHOLDER__ and __SLIDE_PLACEHOLDER__ paragraphs with actual nodes */
-function replacePlaceholders(
-  nodes: BlockNode[],
-  extracted: ExtractedCustomBlocks
-): BlockNode[] {
-  if (extracted.detailsBlocks.length === 0 && extracted.slideBlocks.length === 0) {
-    return nodes;
-  }
-  return nodes.map((node) => {
-    if (
-      node.type === "paragraph" &&
-      node.children.length === 1 &&
-      node.children[0].type === "text"
-    ) {
-      const txt = (node.children[0] as { type: string; text: string }).text;
-      const dm = txt.match(/^__DETAILS_PLACEHOLDER_(\d+)__$/);
-      if (dm) {
-        const idx = parseInt(dm[1], 10);
-        if (extracted.detailsBlocks[idx]) return extracted.detailsBlocks[idx].node;
-      }
-      const sm = txt.match(/^__SLIDE_PLACEHOLDER_(\d+)__$/);
-      if (sm) {
-        const idx = parseInt(sm[1], 10);
-        if (extracted.slideBlocks[idx]) return extracted.slideBlocks[idx].node;
-      }
-    }
-    return node;
-  });
-}
-
 interface ExtractedCustomBlocks {
   header?: HeaderContainerNode;
   footer?: FooterContainerNode;
@@ -362,31 +281,93 @@ function extractCustomBlocks(
     const line = lines[i];
 
     if (/^:::header\s*$/.test(line)) {
-      const { innerLines, nextI } = collectBlockBody(lines, i + 1);
-      i = nextI;
-      const children = parseCustomBlockChildren(innerLines, ctx, warpDefs);
-      header = { type: "header_container", children };
+      const innerLines: string[] = [];
+      i++;
+      { let depth = 0;
+        while (i < lines.length) {
+          const l = lines[i];
+          if (/^:::(header|footer)\s*$/.test(l) || /^:::warp\s+\S/.test(l) || /^:::details\s+/.test(l) || /^:::slide(?:\s|$)/.test(l)) { depth++; }
+          else if (/^\s*:::\s*$/.test(l)) { if (depth === 0) break; depth--; }
+          innerLines.push(l); i++;
+        } i++; } // skip :::
+      const nestedHeader = extractCustomBlocks(innerLines, ctx);
+      Object.assign(warpDefs, nestedHeader.warpDefs);
+      let headerChildren = parseBlocks(nestedHeader.remainingLines, ctx);
+      if (nestedHeader.detailsBlocks.length > 0 || nestedHeader.slideBlocks.length > 0) {
+        headerChildren = headerChildren.map((node) => {
+          if (node.type === "paragraph" && node.children.length === 1 && node.children[0].type === "text") {
+            const txt = (node.children[0] as { type: string; text: string }).text;
+            const dm = txt.match(/^__DETAILS_PLACEHOLDER_(\d+)__$/);
+            if (dm) {
+              const idx = parseInt(dm[1], 10);
+              if (nestedHeader.detailsBlocks[idx]) return nestedHeader.detailsBlocks[idx].node;
+            }
+            const sm = txt.match(/^__SLIDE_PLACEHOLDER_(\d+)__$/);
+            if (sm) {
+              const idx = parseInt(sm[1], 10);
+              if (nestedHeader.slideBlocks[idx]) return nestedHeader.slideBlocks[idx].node;
+            }
+          }
+          return node;
+        });
+      }
+      header = { type: "header_container", children: headerChildren };
       continue;
     }
 
     if (/^:::footer\s*$/.test(line)) {
-      const { innerLines, nextI } = collectBlockBody(lines, i + 1);
-      i = nextI;
-      const children = parseCustomBlockChildren(innerLines, ctx, warpDefs);
-      footer = { type: "footer_container", children };
+      const innerLines: string[] = [];
+      i++;
+      { let depth = 0;
+        while (i < lines.length) {
+          const l = lines[i];
+          if (/^:::(header|footer)\s*$/.test(l) || /^:::warp\s+\S/.test(l) || /^:::details\s+/.test(l) || /^:::slide(?:\s|$)/.test(l)) { depth++; }
+          else if (/^\s*:::\s*$/.test(l)) { if (depth === 0) break; depth--; }
+          innerLines.push(l); i++;
+        } i++; } // skip :::
+      const nestedFooter = extractCustomBlocks(innerLines, ctx);
+      Object.assign(warpDefs, nestedFooter.warpDefs);
+      let footerChildren = parseBlocks(nestedFooter.remainingLines, ctx);
+      if (nestedFooter.detailsBlocks.length > 0 || nestedFooter.slideBlocks.length > 0) {
+        footerChildren = footerChildren.map((node) => {
+          if (node.type === "paragraph" && node.children.length === 1 && node.children[0].type === "text") {
+            const txt = (node.children[0] as { type: string; text: string }).text;
+            const dm = txt.match(/^__DETAILS_PLACEHOLDER_(\d+)__$/);
+            if (dm) {
+              const idx = parseInt(dm[1], 10);
+              if (nestedFooter.detailsBlocks[idx]) return nestedFooter.detailsBlocks[idx].node;
+            }
+            const sm = txt.match(/^__SLIDE_PLACEHOLDER_(\d+)__$/);
+            if (sm) {
+              const idx = parseInt(sm[1], 10);
+              if (nestedFooter.slideBlocks[idx]) return nestedFooter.slideBlocks[idx].node;
+            }
+          }
+          return node;
+        });
+      }
+      footer = { type: "footer_container", children: footerChildren };
       continue;
     }
 
     const warpM = line.match(/^:::warp\s+(\S+)\s*$/);
     if (warpM) {
       const id = warpM[1];
-      const { innerLines, nextI } = collectBlockBody(lines, i + 1);
-      i = nextI;
+      const innerLines: string[] = [];
+      i++;
+      { let depth = 0;
+        while (i < lines.length) {
+          const l = lines[i];
+          if (/^:::(header|footer)\s*$/.test(l) || /^:::warp\s+\S/.test(l) || /^:::details\s+/.test(l) || /^:::slide(?:\s|$)/.test(l)) { depth++; }
+          else if (/^\s*:::\s*$/.test(l)) { if (depth === 0) break; depth--; }
+          innerLines.push(l); i++;
+        } i++; }
       const warpNode: WarpDefinitionNode = {
         type: "warp_definition",
         id,
-        children: parseBlocks(innerLines, ctx),
+        children: [],
       };
+      warpNode.children = parseBlocks(innerLines, ctx);
       if (warpDefs[id]) {
         warpNode.id = `__duplicate_${id}`;
       }
@@ -396,11 +377,43 @@ function extractCustomBlocks(
 
     const detailsM = line.match(/^:::details\s+(.*?)\s*$/);
     if (detailsM) {
+      const title = detailsM[1];
+      const innerLines: string[] = [];
       const startIdx = remainingLines.length;
-      const { innerLines, nextI } = collectBlockBody(lines, i + 1);
-      i = nextI;
-      const children = parseCustomBlockChildren(innerLines, ctx, warpDefs);
-      const detailsNode: DetailsNode = { type: "details", title: detailsM[1], children };
+      i++;
+      { let depth = 0;
+        while (i < lines.length) {
+          const l = lines[i];
+          if (/^:::(header|footer)\s*$/.test(l) || /^:::warp\s+\S/.test(l) || /^:::details\s+/.test(l) || /^:::slide(?:\s|$)/.test(l)) { depth++; }
+          else if (/^\s*:::\s*$/.test(l)) { if (depth === 0) break; depth--; }
+          innerLines.push(l); i++;
+        } i++; }
+      const nestedExtracted = extractCustomBlocks(innerLines, ctx);
+      Object.assign(warpDefs, nestedExtracted.warpDefs);
+      let detailsChildren = parseBlocks(nestedExtracted.remainingLines, ctx);
+      if (nestedExtracted.detailsBlocks.length > 0 || nestedExtracted.slideBlocks.length > 0) {
+        detailsChildren = detailsChildren.map((node) => {
+          if (node.type === "paragraph" && node.children.length === 1 && node.children[0].type === "text") {
+            const txt = (node.children[0] as { type: string; text: string }).text;
+            const dm = txt.match(/^__DETAILS_PLACEHOLDER_(\d+)__$/);
+            if (dm) {
+              const idx = parseInt(dm[1], 10);
+              if (nestedExtracted.detailsBlocks[idx]) return nestedExtracted.detailsBlocks[idx].node;
+            }
+            const sm = txt.match(/^__SLIDE_PLACEHOLDER_(\d+)__$/);
+            if (sm) {
+              const idx = parseInt(sm[1], 10);
+              if (nestedExtracted.slideBlocks[idx]) return nestedExtracted.slideBlocks[idx].node;
+            }
+          }
+          return node;
+        });
+      }
+      const detailsNode: DetailsNode = {
+        type: "details",
+        title,
+        children: detailsChildren,
+      };
       remainingLines.push(`__DETAILS_PLACEHOLDER_${detailsBlocks.length}__`);
       detailsBlocks.push({ startIdx, node: detailsNode });
       continue;
@@ -408,14 +421,41 @@ function extractCustomBlocks(
 
     const slideM = line.match(/^:::slide(?:\s+(.*?))?\s*$/);
     if (slideM) {
+      const innerLines: string[] = [];
       const startIdx = remainingLines.length;
-      const { innerLines, nextI } = collectBlockBody(lines, i + 1);
-      i = nextI;
-      const children = parseCustomBlockChildren(innerLines, ctx, warpDefs);
+      i++;
+      { let depth = 0;
+        while (i < lines.length) {
+          const l = lines[i];
+          if (/^:::(header|footer)\s*$/.test(l) || /^:::warp\s+\S/.test(l) || /^:::details\s+/.test(l) || /^:::slide(?:\s|$)/.test(l)) { depth++; }
+          else if (/^\s*:::\s*$/.test(l)) { if (depth === 0) break; depth--; }
+          innerLines.push(l); i++;
+        } i++; }
+      const nestedSlide = extractCustomBlocks(innerLines, ctx);
+      Object.assign(warpDefs, nestedSlide.warpDefs);
+      let slideChildren = parseBlocks(nestedSlide.remainingLines, ctx);
+      if (nestedSlide.detailsBlocks.length > 0 || nestedSlide.slideBlocks.length > 0) {
+        slideChildren = slideChildren.map((node) => {
+          if (node.type === "paragraph" && node.children.length === 1 && node.children[0].type === "text") {
+            const txt = (node.children[0] as { type: string; text: string }).text;
+            const dm = txt.match(/^__DETAILS_PLACEHOLDER_(\d+)__$/);
+            if (dm) {
+              const idx = parseInt(dm[1], 10);
+              if (nestedSlide.detailsBlocks[idx]) return nestedSlide.detailsBlocks[idx].node;
+            }
+            const sm = txt.match(/^__SLIDE_PLACEHOLDER_(\d+)__$/);
+            if (sm) {
+              const idx = parseInt(sm[1], 10);
+              if (nestedSlide.slideBlocks[idx]) return nestedSlide.slideBlocks[idx].node;
+            }
+          }
+          return node;
+        });
+      }
       const slideNode: SlideNode = {
         type: "slide",
         ...(slideM[1] ? { title: slideM[1] } : {}),
-        children,
+        children: slideChildren,
       };
       remainingLines.push(`__SLIDE_PLACEHOLDER_${slideBlocks.length}__`);
       slideBlocks.push({ startIdx, node: slideNode });
@@ -882,17 +922,38 @@ export function parseDocument(markdown: string): Document {
     ctx.footnoteDefs[id] = parseInline(text, ctx);
   }
 
-  // Extract :::header, :::footer, :::warp, :::details blocks
+  // Extract :::header, :::footer, :::warp, :::details, :::slide blocks
   const extracted = extractCustomBlocks(cleanLines, ctx);
 
   // Attach warp defs to context so inline parser can resolve [~id]
   ctx.warpDefs = extracted.warpDefs;
 
-  // Parse remaining body blocks and replace placeholders
-  const body = replacePlaceholders(
-    parseBlocks(extracted.remainingLines, ctx),
-    extracted
-  );
+  // Parse remaining body blocks
+  let body = parseBlocks(extracted.remainingLines, ctx);
+
+  // Replace details/slide placeholders with actual nodes
+  if (extracted.detailsBlocks.length > 0 || extracted.slideBlocks.length > 0) {
+    body = body.map((node) => {
+      if (
+        node.type === "paragraph" &&
+        node.children.length === 1 &&
+        node.children[0].type === "text"
+      ) {
+        const text = (node.children[0] as { type: string; text: string }).text;
+        const dm = text.match(/^__DETAILS_PLACEHOLDER_(\d+)__$/);
+        if (dm) {
+          const idx = parseInt(dm[1], 10);
+          return extracted.detailsBlocks[idx].node;
+        }
+        const sm = text.match(/^__SLIDE_PLACEHOLDER_(\d+)__$/);
+        if (sm) {
+          const idx = parseInt(sm[1], 10);
+          return extracted.slideBlocks[idx].node;
+        }
+      }
+      return node;
+    });
+  }
 
   return {
     header: extracted.header,
