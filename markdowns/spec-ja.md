@@ -25,7 +25,7 @@ lobster.js は拡張Markdown方言をパースしてHTML文書構造を生成す
       コードスパン > 強勢 > 強調 > 打ち消し線
 ```
 
-`:::header` / `:::footer` / `:::warp` ブロックはドキュメント全体をスキャンする第一パスで抽出され、本文パースの前に取り出される。
+`:::header` / `:::footer` / `:::warp` / `:::slide` ブロックはドキュメント全体をスキャンする第一パスで抽出され、本文パースの前に取り出される。
 
 ---
 
@@ -418,7 +418,7 @@ console.log("Hello");
 
 ## Lobster独自記法
 
-すべてのカスタムブロック（`:::header`、`:::footer`、`:::details`、`:::warp`）は `:::` 行で閉じる。閉じ `:::` の先頭の空白は無視されるため、フォーマッターがインデントしても正しく動作する。
+すべてのカスタムブロック（`:::header`、`:::footer`、`:::details`、`:::warp`、`:::slide`）は `:::` 行で閉じる。閉じ `:::` の先頭の空白は無視されるため、フォーマッターがインデントしても正しく動作する。
 
 > **推奨スタイル:** 閉じ `:::` の直前に空行を入れる。これにより、Markdownフォーマッター（Prettierなど）が `:::` をリスト項目などの継続行として誤って解釈・インデントするのを防げる。
 
@@ -538,6 +538,36 @@ console.log("Hello");
 
 ---
 
+### スライド（Slide）
+
+```
+:::slide
+コンテンツ
+:::
+```
+
+```
+:::slide スライドタイトル
+コンテンツ
+:::
+```
+
+- タイトルは `:::slide` と同じ行にオプションで書ける。
+- `:::details` や `:::warp` を含む任意のMarkdownを使える。
+- 本文に1つ以上の `:::slide` ブロックが存在する場合、本文全体が `<div class="lbs-slide-deck">` コンテナで囲まれる。
+- スライドは `data-slide` 属性で1始まりの連番が付与される。
+
+**HTML出力:**
+
+```html
+<div class="lbs-slide-deck">
+  <section class="lbs-slide" data-slide="1">…</section>
+  <section class="lbs-slide" data-slide="2" data-slide-title="スライドタイトル">…</section>
+</div>
+```
+
+---
+
 ### サイレントテーブル（Silent Table）
 
 テーブルの全行に `~ ` プレフィックスを付けると枠線が非表示になる:
@@ -584,6 +614,9 @@ console.log("Hello");
 | `lbs-details` | 詳細折りたたみブロック |
 | `lbs-summary` | 詳細折りたたみのサマリー要素 |
 | `lbs-footnote-ref` | 脚注の上付き文字 |
+| `lbs-slide-deck` | スライドデッキラッパー（`:::slide` ブロック存在時） |
+| `lbs-slide` | 個別のスライドセクション |
+| `lbs-slide-active` | ビューポートに表示中のスライド |
 | `lbs-footnotes` | 脚注セクション |
 | `lbs-footnote-item` | 個別の脚注エントリ |
 

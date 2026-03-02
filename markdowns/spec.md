@@ -27,7 +27,7 @@ Header > Footer >>> Details =>
       Code Span > Strong > Emphasis > Strikethrough
 ```
 
-Block-level elements (`:::header`, `:::footer`, `:::warp`) are extracted from the document in a first pass before the body is parsed.
+Block-level elements (`:::header`, `:::footer`, `:::warp`, `:::slide`) are extracted from the document in a first pass before the body is parsed.
 
 ---
 
@@ -420,7 +420,7 @@ When the opening delimiter is two or more backticks, one leading and one trailin
 
 ## Lobster Extensions
 
-All custom blocks (`:::header`, `:::footer`, `:::details`, `:::warp`) are closed by a `:::` line. Leading whitespace before `:::` is ignored, so formatter-indented closing markers work correctly.
+All custom blocks (`:::header`, `:::footer`, `:::details`, `:::warp`, `:::slide`) are closed by a `:::` line. Leading whitespace before `:::` is ignored, so formatter-indented closing markers work correctly.
 
 > **Recommended style:** Place a blank line before the closing `:::`. This prevents Markdown formatters (e.g. Prettier) from treating `:::` as a continuation of the preceding block (such as a list item) and indenting it unexpectedly.
 
@@ -540,6 +540,36 @@ Right column content
 
 ---
 
+### Slide (`:::slide`)
+
+```
+:::slide
+content
+:::
+```
+
+```
+:::slide Slide Title
+content
+:::
+```
+
+- An optional title follows `:::slide` on the same line.
+- May contain any Markdown including `:::details` and `:::warp`.
+- When at least one `:::slide` block exists in the document body, all body content is wrapped in a `<div class="lbs-slide-deck">` container.
+- Slides are numbered sequentially via `data-slide` attributes (1-based).
+
+**HTML output:**
+
+```html
+<div class="lbs-slide-deck">
+  <section class="lbs-slide" data-slide="1">…</section>
+  <section class="lbs-slide" data-slide="2" data-slide-title="Slide Title">…</section>
+</div>
+```
+
+---
+
 ### Silent Table
 
 Prefix every row of a table with `~ ` to suppress borders:
@@ -586,6 +616,9 @@ Prefix every row of a table with `~ ` to suppress borders:
 | `lbs-details` | Details/summary block |
 | `lbs-summary` | Summary element inside details |
 | `lbs-footnote-ref` | Footnote superscript |
+| `lbs-slide-deck` | Slide deck wrapper (present when `:::slide` blocks exist) |
+| `lbs-slide` | Individual slide section |
+| `lbs-slide-active` | Slide currently visible in viewport |
 | `lbs-footnotes` | Footnote section |
 | `lbs-footnote-item` | Individual footnote entry |
 

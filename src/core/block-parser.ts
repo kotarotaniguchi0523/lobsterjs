@@ -431,6 +431,7 @@ function extractCustomBlocks(
       continue;
     }
 
+    // spec: スライド
     const slideM = line.match(/^:::slide(?:\s+(.*?))?\s*$/);
     if (slideM) {
       const innerLines: string[] = [];
@@ -450,9 +451,9 @@ function extractCustomBlocks(
         slideChildren = slideChildren.map((node) => {
           if (node.type === "paragraph" && node.children.length === 1 && node.children[0].type === "text") {
             const txt = (node.children[0] as { type: string; text: string }).text;
-            const dm = txt.match(/^__DETAILS_PLACEHOLDER_(\d+)__$/);
-            if (dm) {
-              const idx = parseInt(dm[1], 10);
+            const pm = txt.match(/^__DETAILS_PLACEHOLDER_(\d+)__$/);
+            if (pm) {
+              const idx = parseInt(pm[1], 10);
               if (nestedSlide.detailsBlocks[idx]) return nestedSlide.detailsBlocks[idx].node;
             }
             const sm = txt.match(/^__SLIDE_PLACEHOLDER_(\d+)__$/);

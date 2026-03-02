@@ -300,6 +300,7 @@ function renderFooterContainer(
   return `<footer class="lbs-footer">${content}</footer>`;
 }
 
+/** spec: スライド */
 function renderSlide(node: SlideNode, ctx: RenderContext, slideNum?: number): string {
   const content = renderBlockNodes(node.children, ctx);
   const numAttr = slideNum !== undefined ? ` data-slide="${slideNum}"` : "";
